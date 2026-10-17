@@ -12,6 +12,7 @@ const {
   parseJson,
   getStoreOrThrow,
   getPeriodDateRange,
+  uploadDeliveryPhoto,
 } = require('./one-day.service');
 const { buildStoreReport, buildAdminReport, ordersToCsv } = require('./one-day.reports.service');
 const { notifyOrderAssigned, notifyOutForDelivery, notifyDeliveryOtp } = require('./one-day.notify');
@@ -761,9 +762,37 @@ module.exports = {
           message: 'Order must be out for delivery',
         });
       }
-      const paymentPhotoUrl = String(req.body?.paymentPhotoUrl || '').trim();
+      let paymentPhotoUrl = String(req.body?.paymentPhotoUrl || '').trim();
+      const imageBase64 = req.body?.imageBase64;
+      if (!paymentPhotoUrl && imageBase64) {
+        const raw = String(imageBase64).replace(/^data:image\/\w+;base64,/, '').trim();
+        if (!raw) {
+          return res.status(400).json({ success: false, message: 'Invalid payment photo data' });
+        }
+        const buffer = Buffer.from(raw, 'base64');
+        if (!buffer.length) {
+          return res.status(400).json({ success: false, message: 'Invalid payment photo data' });
+        }
+        if (buffer.length > 5 * 1024 * 1024) {
+          return res.status(400).json({ success: false, message: 'Payment photo is too large (max 5MB)' });
+        }
+        const folder = emp.storeId
+          ? `one-day/store-${emp.storeId}`
+          : `one-day/order-${order.id}`;
+        try {
+          paymentPhotoUrl = await uploadDeliveryPhoto(buffer, folder, `order-${order.id}-payment.jpg`);
+        } catch (uploadErr) {
+          return res.status(500).json({
+            success: false,
+            message: uploadErr.message || 'Could not upload payment photo',
+          });
+        }
+      }
       if (!paymentPhotoUrl) {
-        return res.status(400).json({ success: false, message: 'Payment photo URL required' });
+        return res.status(400).json({
+          success: false,
+          message: 'Payment photo URL or image data required',
+        });
       }
       const [proof, created] = await db.one_day_delivery_proofs.findOrCreate({
         where: { orderId: order.id },

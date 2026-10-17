@@ -1,4 +1,18 @@
+const AWS = require('aws-sdk');
+const sharp = require('sharp');
 const db = require('../../../models');
+
+const s3 = new AWS.S3({
+  endpoint: `https://${process.env.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  accessKeyId: process.env.CLOUDFLARE_ACCESS_KEY_ID,
+  secretAccessKey: process.env.CLOUDFLARE_SECRET_ACCESS_KEY,
+  signatureVersion: 'v4',
+  region: 'auto',
+});
+
+const R2_PUBLIC_BASE =
+  process.env.CLOUDFLARE_R2_PUBLIC_URL ||
+  'https://pub-5622c42961cc4ef29b17f85c86ab7834.r2.dev';
 
 const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -262,6 +276,41 @@ function getPeriodDateRange(period) {
   return { from, to: now };
 }
 
+/** Upload compressed JPEG to R2 for employee delivery proof photos. */
+async function uploadDeliveryPhoto(buffer, folder, filename = 'payment.jpg') {
+  if (!buffer || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+    throw new Error('Empty image data');
+  }
+  const bucket = process.env.CLOUDFLARE_BUCKET_NAME;
+  if (!bucket) {
+    throw new Error('File storage is not configured');
+  }
+
+  let fileContent = buffer;
+  try {
+    fileContent = await sharp(buffer)
+      .rotate()
+      .resize({ width: 1200, withoutEnlargement: true })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+  } catch (_) {
+    /* keep original bytes if sharp fails */
+  }
+
+  const safeName = String(filename || 'payment.jpg').replace(/[^\w.-]/g, '_');
+  const r2Key = `${folder}/${Date.now()}_${safeName}`;
+  await s3
+    .upload({
+      Bucket: bucket,
+      Key: r2Key,
+      Body: fileContent,
+      ContentType: 'image/jpeg',
+    })
+    .promise();
+
+  return `${R2_PUBLIC_BASE}/${r2Key}`;
+}
+
 module.exports = {
   DAY_KEYS,
   parseJson,
@@ -280,4 +329,5 @@ module.exports = {
   getEffectiveMaxRadiusKm,
   resolveStoreCoordinates,
   getPeriodDateRange,
+  uploadDeliveryPhoto,
 };

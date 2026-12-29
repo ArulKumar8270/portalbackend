@@ -21,7 +21,7 @@ const WS_USE_HTTPS = process.env.WS_USE_HTTPS === 'true' || NODE_ENV === 'produc
 const ALLOWED_ORIGINS = process.env.WS_ALLOWED_ORIGINS 
   ? process.env.WS_ALLOWED_ORIGINS.split(',')
   : [
-      'https://admin.nicknameportal.shop',
+      'https://admin.docshub.in',
       'http://localhost:5173',
       'http://localhost:5174',
       'http://localhost:3000',

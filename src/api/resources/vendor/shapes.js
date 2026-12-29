@@ -1,5 +1,5 @@
 
-async wordtojson(req, res, next) {
+async function wordtojson(req, res, next) {
   console.log(req.file.path, "Processing Word document");
   const outputFolder = "./shapes";
   const wordFilePath = req.file.path;
@@ -574,3 +574,5 @@ function processVMLShape(vmlShape, shapes, indent) {
   console.log(indent + "Found VML shape:", shape);
   shapes.push(shape);
 }
+
+module.exports = wordtojson;
